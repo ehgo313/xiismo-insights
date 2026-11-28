@@ -13,7 +13,7 @@ const WhatsAppIcon = (props: React.SVGProps<SVGSVGElement>) => (
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import defaultLogo from "@/assets/xiismo-logo.png";
+import defaultLogo from "@/assets/xiismo-logo.svg";
 import MapSection from "@/components/MapSection";
 import { useSiteSettings } from "@/lib/siteSettings";
 

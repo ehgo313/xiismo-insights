@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import logo from "@/assets/xiismo-logo.png";
+import logo from "@/assets/xiismo-logo.svg";
 import { renderArticleBody, renderInline } from "@/lib/articleContent";
 
 type Article = {
