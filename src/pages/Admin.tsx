@@ -11,8 +11,8 @@ import { toast } from "sonner";
 import { Pencil, Trash2, Plus, LogOut, Copy } from "lucide-react";
 import { RELIGIONS, PROFILE_COLORS, DEFAULT_PROFILE_COLOR } from "@/lib/profileMeta";
 import { searchCities, findCity } from "@/lib/brazilCities";
+import { adminCall, CRED_KEY, fileToBase64 } from "@/lib/adminApi";
 
-const ADMIN_PASSWORD = "Muhammad11_1213?";
 const STORAGE_KEY = "admin_unlocked";
 const PERMS_KEY = "admin_perms";
 const ROLES = ["Membro", "Admin", "Fundador", "Escritor"] as const;
@@ -73,7 +73,7 @@ type Tab = "articles" | "profiles" | "pins" | "keys" | "conversions";
 type Conversion = { id: string; name: string; city: string; whatsapp: string; created_at: string };
 
 const Admin = () => {
-  const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem(STORAGE_KEY) === "1");
+  const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem(STORAGE_KEY) === "1" && !!sessionStorage.getItem(CRED_KEY));
   const [perms, setPerms] = useState<Perms>(() => {
     try { return { ...ALL_PERMS, ...(JSON.parse(sessionStorage.getItem(PERMS_KEY) || "{}") || {}) }; } catch { return ALL_PERMS; }
   });
@@ -107,7 +107,7 @@ const Admin = () => {
   }, [unlocked]);
 
   const loadArticles = async () => {
-    const { data, error } = await supabase.from("articles").select("*").order("published_at", { ascending: false });
+    const { data, error } = await adminCall({ action: "select", table: "articles", order: { column: "published_at", ascending: false } });
     if (error) toast.error(error.message); else setArticles(data as Article[]);
   };
   const loadProfiles = async () => {
@@ -119,16 +119,16 @@ const Admin = () => {
     if (error) toast.error(error.message); else setPins(data as CityPin[]);
   };
   const loadConversions = async () => {
-    const { data, error } = await supabase.from("conversion_requests").select("*").order("created_at", { ascending: false });
+    const { data, error } = await adminCall({ action: "select", table: "conversion_requests", order: { column: "created_at", ascending: false } });
     if (error) toast.error(error.message); else setConversions(data as Conversion[]);
   };
   const removeConversion = async (id: string) => {
     if (!confirm("Eliminar pedido?")) return;
-    const { error } = await supabase.from("conversion_requests").delete().eq("id", id);
+    const { error } = await adminCall({ action: "delete", table: "conversion_requests", id });
     if (error) toast.error(error.message); else { toast.success("Eliminado"); loadConversions(); }
   };
   const loadKeys = async () => {
-    const { data, error } = await supabase.from("access_keys").select("*").order("created_at", { ascending: false });
+    const { data, error } = await adminCall({ action: "select", table: "access_keys", order: { column: "created_at", ascending: false } });
     if (error) toast.error(error.message); else setKeys((data as any[]).map((k) => ({ ...k, permissions: k.permissions || {} })));
   };
 
@@ -145,14 +145,14 @@ const Admin = () => {
       references_footer: a.references_footer || null,
     };
     const { error } = a.id
-      ? await supabase.from("articles").update(payload).eq("id", a.id)
-      : await supabase.from("articles").insert(payload);
+      ? await adminCall({ action: "update", table: "articles", payload, id: a.id })
+      : await adminCall({ action: "insert", table: "articles", payload });
     if (error) toast.error(error.message);
     else { toast.success("Guardado"); setEditingArticle(null); loadArticles(); }
   };
   const removeArticle = async (id: string) => {
     if (!confirm("Eliminar?")) return;
-    const { error } = await supabase.from("articles").delete().eq("id", id);
+    const { error } = await adminCall({ action: "delete", table: "articles", id });
     if (error) toast.error(error.message); else { toast.success("Eliminado"); loadArticles(); }
   };
 
@@ -163,14 +163,14 @@ const Admin = () => {
     const username = slugify(p.username);
     const payload = { ...p, username };
     const { error } = p.id
-      ? await supabase.from("profiles").update(payload).eq("id", p.id)
-      : await supabase.from("profiles").insert(payload);
+      ? await adminCall({ action: "update", table: "profiles", payload, id: p.id })
+      : await adminCall({ action: "insert", table: "profiles", payload });
     if (error) toast.error(error.message);
     else { toast.success("Guardado"); setEditingProfile(null); loadProfiles(); }
   };
   const removeProfile = async (id: string) => {
     if (!confirm("Eliminar?")) return;
-    const { error } = await supabase.from("profiles").delete().eq("id", id);
+    const { error } = await adminCall({ action: "delete", table: "profiles", id });
     if (error) toast.error(error.message); else { toast.success("Eliminado"); loadProfiles(); }
   };
 
@@ -193,14 +193,14 @@ const Admin = () => {
       address: p.address || null, link: p.link || null, notes: p.notes || null,
     };
     const { error } = p.id
-      ? await supabase.from("city_pins").update(payload).eq("id", p.id)
-      : await supabase.from("city_pins").insert(payload);
+      ? await adminCall({ action: "update", table: "city_pins", payload, id: p.id })
+      : await adminCall({ action: "insert", table: "city_pins", payload });
     if (error) toast.error(error.message);
     else { toast.success("Guardado"); setEditingPin(null); loadPins(); }
   };
   const removePin = async (id: string) => {
     if (!confirm("Eliminar pino?")) return;
-    const { error } = await supabase.from("city_pins").delete().eq("id", id);
+    const { error } = await adminCall({ action: "delete", table: "city_pins", id });
     if (error) toast.error(error.message); else { toast.success("Eliminado"); loadPins(); }
   };
 
@@ -208,17 +208,17 @@ const Admin = () => {
     if (!editingKey) return;
     if (!editingKey.label) return toast.error("Nome obrigatório");
     const key = randomKey();
-    const { error } = await supabase.from("access_keys").insert({ key, label: editingKey.label, permissions: editingKey.permissions, active: true });
+    const { error } = await adminCall({ action: "insert", table: "access_keys", payload: { key, label: editingKey.label, permissions: editingKey.permissions, active: true } });
     if (error) toast.error(error.message);
     else { toast.success("Chave criada"); setEditingKey(null); loadKeys(); }
   };
   const toggleKey = async (k: AccessKey) => {
-    const { error } = await supabase.from("access_keys").update({ active: !k.active }).eq("id", k.id);
+    const { error } = await adminCall({ action: "update", table: "access_keys", payload: { active: !k.active }, id: k.id });
     if (error) toast.error(error.message); else loadKeys();
   };
   const removeKey = async (id: string) => {
     if (!confirm("Eliminar chave?")) return;
-    const { error } = await supabase.from("access_keys").delete().eq("id", id);
+    const { error } = await adminCall({ action: "delete", table: "access_keys", id });
     if (error) toast.error(error.message); else loadKeys();
   };
 
@@ -227,10 +227,10 @@ const Admin = () => {
     setUploading(true);
     try {
       const ext = file.name.split(".").pop();
-      const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: false });
-      if (error) throw error;
-      const url = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+      const base64 = await fileToBase64(file);
+      const { data, error } = await adminCall<{ url: string }>({ action: "upload", ext, base64, contentType: file.type });
+      if (error || !data) throw error;
+      const url = data.url;
       setEditingProfile({ ...editingProfile, avatar_url: url });
     } catch (e: any) { toast.error(e.message); }
     setUploading(false);
@@ -238,23 +238,17 @@ const Admin = () => {
 
   const tryUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pwd === ADMIN_PASSWORD) {
-      sessionStorage.setItem(STORAGE_KEY, "1");
-      sessionStorage.setItem(PERMS_KEY, JSON.stringify(ALL_PERMS));
-      setPerms(ALL_PERMS);
-      setUnlocked(true);
-      return;
-    }
-    const { data } = await supabase.from("access_keys").select("*").eq("key", pwd).eq("active", true).maybeSingle();
-    if (data) {
-      const p = { articles: false, profiles: false, markers: false, keys: false, ...((data as any).permissions || {}) };
+    const { data } = await adminCall<{ perms: Perms }>({ action: "login" }, pwd);
+    if (data?.perms) {
+      const p = { ...data.perms };
+      sessionStorage.setItem(CRED_KEY, pwd);
       sessionStorage.setItem(STORAGE_KEY, "1");
       sessionStorage.setItem(PERMS_KEY, JSON.stringify(p));
       setPerms(p);
       setUnlocked(true);
     } else toast.error("Palavra-passe / chave inválida");
   };
-  const lock = () => { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem(PERMS_KEY); setUnlocked(false); setPwd(""); };
+  const lock = () => { sessionStorage.removeItem(CRED_KEY); sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem(PERMS_KEY); setUnlocked(false); setPwd(""); };
 
   if (!unlocked) {
     return (
